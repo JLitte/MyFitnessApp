@@ -1,0 +1,389 @@
+﻿@page "/profile"
+@using Fitness.Api.Models
+@using MyFitnessApp.Services
+@using MyFitnessApp.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+
+<div class="profile-container">
+    @if (!AuthService.IsAuthenticated)
+    {
+        <!-- Usuario no autenticado -->
+        <div class="auth-required-card">
+            <div class="auth-icon">🔐</div>
+            <h2>Autenticación requerida</h2>
+            <p>Necesitas iniciar sesión para ver tu perfil</p>
+
+            <div class="auth-buttons">
+                <button class="btn btn-primary" @onclick="GoToLogin">
+                    🔑 Login
+                </button>
+                <button class="btn btn-secondary" @onclick="GoToRegister">
+                    📝 Crear cuenta
+                </button>
+            </div>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <!-- Estado de carga -->
+        <div class="loading-card">
+            <div class="loading-spinner"></div>
+            <h2>Cargando tu perfil...</h2>
+            <p>Por favor, espere mientras cargamos sus datos</p>
+        </div>
+    }
+    else if (hasError)
+    {
+        <!-- Error de conexión -->
+        <div class="error-card">
+            <div class="error-icon">⚠️</div>
+            <h2>Error al cargar perfil</h2>
+            <p>@errorMessage</p>
+
+            <div class="error-actions">
+                <button class="btn btn-primary" @onclick="LoadProfile">
+                    🔄 Intente de nuevo
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Contenido principal - perfil -->
+        <div class="profile-content">
+            <div class="profile-header">
+                <h1>Mi Perfil</h1>
+            </div>
+
+            <!-- Información del usuario -->
+            <div class="profile-section">
+                <h3>Información de cuenta</h3>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <label>Usuario</label>
+                        <span>@userProfile?.UserName</span>
+                    </div>
+                    <div class="info-item">
+                        <label>Email</label>
+                        <span>@userProfile?.Email</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formulario de datos personales -->
+            <div class="profile-section">
+                <h3>Información personal</h3>
+
+                @if (isEditing)
+                {
+                    <EditForm Model="updateRequest" OnValidSubmit="SaveProfile">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="firstName">Nombres</label>
+                                <InputText id="firstName" @bind-Value="updateRequest.FirstName" class="form-control" />
+                            </div>
+                            <div class="form-group">
+                                <label for="lastName">Apellido</label>
+                                <InputText id="lastName" @bind-Value="updateRequest.LastName" class="form-control" />
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="weight">Peso (kg)</label>
+                                <InputNumber id="weight" @bind-Value="updateRequest.WeightKg" class="form-control" step="0.1" />
+                            </div>
+                            <div class="form-group">
+                                <label for="height">Altura (cm)</label>
+                                <InputNumber id="height" @bind-Value="updateRequest.HeightCm" class="form-control" step="0.1" />
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-success" disabled="@isSaving">
+                                @if (isSaving)
+                                {
+                                    <span>💾 Guardando...</span>
+                                }
+                                else
+                                {
+                                    <span>💾 Cambios guardados</span>
+                                }
+                            </button>
+                            <button type="button" class="btn btn-secondary" @onclick="CancelEdit">
+                                ❌ Cancel
+                            </button>
+                        </div>
+                    </EditForm>
+                }
+                else
+                {
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <label>Nombres</label>
+                            <span>@(string.IsNullOrEmpty(userProfile?.FirstName) ? "Not set" : userProfile.FirstName)</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Apellido</label>
+                            <span>@(string.IsNullOrEmpty(userProfile?.LastName) ? "Not set" : userProfile.LastName)</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Peso</label>
+                            <span>@(userProfile?.WeightKg?.ToString("F1") ?? "Not set") kg</span>
+                        </div>
+                        <div class="info-item">
+                            <label>Altura</label>
+                            <span>@(userProfile?.HeightCm?.ToString("F1") ?? "Not set") cm</span>
+                        </div>
+                    </div>
+
+                    <div class="profile-actions">
+                        <button class="btn btn-primary" @onclick="StartEdit">
+                            ✏️ Editar perfil
+                        </button>
+                    </div>
+                }
+            </div>
+
+            <!-- Sección cambiar contraseña -->
+            <div class="profile-section">
+                <h3>Seguridad</h3>
+
+                @if (isChangingPassword)
+                {
+                    <EditForm Model="passwordRequest" OnValidSubmit="ChangePassword">
+                        <div class="form-group">
+                            <label for="currentPassword">Contraseña actual</label>
+                            <InputText id="currentPassword" type="password" @bind-Value="passwordRequest.CurrentPassword" class="form-control" />
+                        </div>
+                        <div class="form-group">
+                            <label for="newPassword">Contraseña nueva</label>
+                            <InputText id="newPassword" type="password" @bind-Value="passwordRequest.NewPassword" class="form-control" />
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-warning" disabled="@isChangingPasswordLoading">
+                                @if (isChangingPasswordLoading)
+                                {
+                                    <span>🔄 Cambiando...</span>
+                                }
+                                else
+                                {
+                                    <span>🔐 Se cambió la contraseña</span>
+                                }
+                            </button>
+                            <button type="button" class="btn btn-secondary" @onclick="CancelPasswordChange">
+                                ❌ Cancel
+                            </button>
+                        </div>
+                    </EditForm>
+                }
+                else
+                {
+                    <p>Mantén tu cuenta segura cambiando la contraseña regularmente.</p>
+                    <button class="btn btn-warning" @onclick="StartPasswordChange">
+                        🔐 Cambiar contraseña
+                    </button>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert @(isSuccess ? "alert-success" : "alert-danger")">
+                    @message
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private UserProfile? userProfile;
+    private UpdateProfileRequest updateRequest = new();
+    private ChangePasswordRequest passwordRequest = new();
+
+    private bool isLoading = false;
+    private bool hasError = false;
+    private string errorMessage = "";
+
+    private bool isEditing = false;
+    private bool isSaving = false;
+
+    private bool isChangingPassword = false;
+    private bool isChangingPasswordLoading = false;
+
+    private string message = "";
+    private bool isSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        await LoadProfile();
+    }
+
+    private async Task LoadProfile()
+    {
+        try
+        {
+            isLoading = true;
+            hasError = false;
+            message = "";
+            StateHasChanged();
+
+            userProfile = await ApiService.GetProfileAsync();
+
+            if (userProfile == null)
+            {
+                hasError = true;
+                errorMessage = "No fue posible cargar el perfil";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            hasError = true;
+            errorMessage = "No fue posible conectar con el servidor. Por favor, revise su conexión a red";
+        }
+        catch (Exception ex)
+        {
+            hasError = true;
+            errorMessage = "Ocurrió un error inesperado mientras se cargaba su perfil";
+            System.Diagnostics.Debug.WriteLine($"Error al cargar el perfil: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void StartEdit()
+    {
+        updateRequest = new UpdateProfileRequest
+            {
+                FirstName = userProfile?.FirstName,
+                LastName = userProfile?.LastName,
+                WeightKg = userProfile?.WeightKg,
+                HeightCm = userProfile?.HeightCm
+            };
+        isEditing = true;
+        message = "";
+    }
+
+    private void CancelEdit()
+    {
+        isEditing = false;
+        updateRequest = new();
+        message = "";
+    }
+
+    private async Task SaveProfile()
+    {
+        try
+        {
+            isSaving = true;
+            message = "";
+            StateHasChanged();
+
+            var updatedProfile = await ApiService.UpdateProfileAsync(updateRequest);
+
+            if (updatedProfile != null)
+            {
+                userProfile = updatedProfile;
+                isEditing = false;
+                isSuccess = true;
+                message = "Perfil actualizado correctamente!";
+            }
+            else
+            {
+                isSuccess = false;
+                message = "Falló al actualizar perfil. Por favor, intente de nuevo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            isSuccess = false;
+            message = "Ocurrió un error inesperado cargando su perfil.";
+            System.Diagnostics.Debug.WriteLine($"Error al actualizar perfil: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void StartPasswordChange()
+    {
+        passwordRequest = new ChangePasswordRequest();
+        isChangingPassword = true;
+        message = "";
+    }
+
+    private void CancelPasswordChange()
+    {
+        isChangingPassword = false;
+        passwordRequest = new();
+        message = "";
+    }
+
+    private async Task ChangePassword()
+    {
+        try
+        {
+            isChangingPasswordLoading = true;
+            message = "";
+            StateHasChanged();
+
+            if (string.IsNullOrWhiteSpace(passwordRequest.CurrentPassword) ||
+                string.IsNullOrWhiteSpace(passwordRequest.NewPassword))
+            {
+                isSuccess = false;
+                message = "Por favor, rellene ambos campos";
+                return;
+            }
+
+            if (passwordRequest.NewPassword.Length < 6)
+            {
+                isSuccess = false;
+                message = "La nueva contraseña debe tener al menos 6 caracteres.";
+                return;
+            }
+
+            var success = await ApiService.ChangePasswordAsync(passwordRequest);
+
+            if (success)
+            {
+                isChangingPassword = false;
+                passwordRequest = new();
+                isSuccess = true;
+                message = "Se cambió su contraseña!";
+            }
+            else
+            {
+                isSuccess = false;
+                message = "Falló el cambio de contraseña. Revise que ambas coincidan.";
+            }
+        }
+        catch (Exception ex)
+        {
+            isSuccess = false;
+            message = "Ocurrió un error inesperado cambiando su contraseña.";
+            System.Diagnostics.Debug.WriteLine($"Error al cambiar contraseña: {ex.Message}");
+        }
+        finally
+        {
+            isChangingPasswordLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoToLogin() => NavManager.NavigateTo("/login");
+    private void GoToRegister() => NavManager.NavigateTo("/register");
+}

@@ -1,0 +1,135 @@
+﻿@page "/login"
+@using MyFitnessApp.Services
+@using MyFitnessApp.Models
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+
+<div class="login-container">
+    <div class="login-card">
+        @if (AuthService.IsAuthenticated)
+        {
+            <!-- Usuario ya autenticado -->
+            <div class="already-logged-in">
+                <div class="success-icon">✅</div>
+                <h2>Already Logged In</h2>
+                <p>You are already logged in to your account.</p>
+                <div class="logged-in-actions">
+                    <button class="btn btn-primary" @onclick="GoToWorkouts">
+                        💪 Go to Workouts
+                    </button>
+                    <button class="btn btn-secondary" @onclick="HandleLogout">
+                        🚪 Switch Account
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Formulario de login normal -->
+            <h1>Login</h1>
+
+            <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+                <div class="form-group">
+                    <label for="email">Email:</label>
+                    <InputText id="email" placeholder="Enter your email" @bind-Value="loginModel.Email" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password:</label>
+                    <InputText id="password" placeholder="Enter your password" @bind-Value="loginModel.Password" type="password" class="form-control" />
+                </div>
+
+                <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span>🔄 Logging in...</span>
+                    }
+                    else
+                    {
+                        <span>🔑 Login</span>
+                    }
+                </button>
+            </EditForm>
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert alert-danger">
+                    @message
+                </div>
+            }
+
+            <div class="register-link">
+                <p>Don't have an account?</p>
+                <NavLink href="register" class="register-btn">📝 Create Account</NavLink>
+            </div>
+        }
+    </div>
+</div>
+
+
+@code {
+    private LoginRequest loginModel = new();
+    private string message = "";
+    private bool isLoading = false;
+
+    // 🔥 CAMBIO: NO llamar InitializeAsync aquí - el Layout ya lo hace
+    protected override void OnInitialized()
+    {
+        // Solo refrescar el estado actual
+        StateHasChanged();
+    }
+
+    private async Task HandleLogin()
+    {
+        try
+        {
+            isLoading = true;
+            message = "";
+            StateHasChanged();
+
+            // Basic validation
+            if (string.IsNullOrWhiteSpace(loginModel.Email) || string.IsNullOrWhiteSpace(loginModel.Password))
+            {
+                message = "Por favor, ingrese email y contraseña";
+                return;
+            }
+
+            // Attempt login
+            var result = await AuthService.LoginAsync(loginModel.Email, loginModel.Password);
+
+            if (result != null)
+            {
+                // Login successful - el AuthService ya notificará al Layout
+                NavManager.NavigateTo("/", forceLoad: true);
+            }
+            else
+            {
+                message = "Login fallido. Por favor, revise su email y/o contraseña";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            message = "No fue posible conectar con el servidor. Por favor, revise su conexión a red.";
+        }
+        catch (Exception ex)
+        {
+            message = $"Ocurrió un error inesperado: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await AuthService.LogoutAsync();
+        StateHasChanged();
+    }
+
+    private void GoToWorkouts()
+    {
+        NavManager.NavigateTo("/workouts");
+    }
+}

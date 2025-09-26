@@ -1,0 +1,461 @@
+﻿@* UBICACIÓN: Components/ConnectionStatus.razor *@
+@using MyFitnessApp.Services
+@inject ApiService ApiService
+@implements IDisposable
+
+<div class="connection-status-container">
+    @if (showConnectionInfo)
+    {
+        <div class="connection-info-card @GetConnectionStatusClass()">
+            <div class="connection-header">
+                <h4>Estado de Conexión</h4>
+                <button class="btn-close" @onclick="HideConnectionInfo">×</button>
+            </div>
+
+            <div class="connection-details">
+                @if (connectionInfo != null)
+                {
+                    <div class="info-row">
+                        <span class="label">Estado:</span>
+                        <span class="value @(connectionInfo.CanReachServer ? "status-connected" : "status-disconnected")">
+                            @(connectionInfo.CanReachServer ? "Conectado" : "Sin conexión")
+                        </span>
+                    </div>
+
+                    <div class="info-row">
+                        <span class="label">Servidor:</span>
+                        <span class="value">@connectionInfo.CurrentServerUrl</span>
+                    </div>
+
+                    <div class="info-row">
+                        <span class="label">Red WiFi:</span>
+                        <span class="value">@connectionInfo.NetworkSSID</span>
+                    </div>
+
+                    <div class="info-row">
+                        <span class="label">IP Dispositivo:</span>
+                        <span class="value">@connectionInfo.DeviceIP</span>
+                    </div>
+
+                    @if (connectionInfo.AvailableServerIPs.Any())
+                    {
+                        <div class="info-row">
+                            <span class="label">Servidores disponibles:</span>
+                            <span class="value">@string.Join(", ", connectionInfo.AvailableServerIPs)</span>
+                        </div>
+                    }
+
+                    <div class="info-row">
+                        <span class="label">Última verificación:</span>
+                        <span class="value">@connectionInfo.TestedAt.ToString("HH:mm:ss")</span>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(connectionInfo.LastError))
+                    {
+                        <div class="error-info">
+                            <strong>Error:</strong> @connectionInfo.LastError
+                        </div>
+                    }
+                }
+                else if (isChecking)
+                {
+                    <div class="checking-connection">
+                        <span class="spinner"></span>
+                        Verificando conexión...
+                    </div>
+                }
+            </div>
+
+            <div class="connection-actions">
+                <button class="btn btn-primary" @onclick="RefreshConnection" disabled="@isRefreshing">
+                    @if (isRefreshing)
+                    {
+                        <span>Buscando...</span>
+                    }
+                    else
+                    {
+                        <span>Buscar Servidor</span>
+                    }
+                </button>
+
+                <button class="btn btn-secondary" @onclick="CheckConnection" disabled="@isChecking">
+                    @if (isChecking)
+                    {
+                        <span>Verificando...</span>
+                    }
+                    else
+                    {
+                        <span>Verificar Conexión</span>
+                    }
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Botón flotante para mostrar/ocultar info de conexión -->
+    <div class="connection-toggle">
+        <button class="btn-connection-toggle @GetToggleButtonClass()" @onclick="ToggleConnectionInfo" title="Estado de conexión">
+            @GetConnectionIcon()
+        </button>
+    </div>
+</div>
+
+<style>
+    .connection-status-container {
+        position: relative;
+        z-index: 1000;
+    }
+
+    .connection-toggle {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 1001;
+    }
+
+    .btn-connection-toggle {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        transition: all 0.3s ease;
+    }
+
+        .btn-connection-toggle.connected {
+            background-color: #28a745;
+            color: white;
+        }
+
+        .btn-connection-toggle.disconnected {
+            background-color: #dc3545;
+            color: white;
+            animation: connectionPulse 2s infinite;
+        }
+
+        .btn-connection-toggle.checking {
+            background-color: #ffc107;
+            color: black;
+            animation: connectionSpin 1s linear infinite;
+        }
+
+    /* Animaciones CSS corregidas */
+    @@keyframes connectionPulse {
+        0% {
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        50% {
+            box-shadow: 0 2px 15px rgba(220,53,69,0.5);
+        }
+
+        100% {
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+    }
+
+    @@keyframes connectionSpin {
+        from {
+            transform: rotate(0deg);
+        }
+
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @@keyframes slideUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .connection-info-card {
+        position: fixed;
+        bottom: 80px;
+        right: 20px;
+        width: 350px;
+        max-width: 90vw;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        z-index: 1000;
+        animation: slideUp 0.3s ease;
+    }
+
+        .connection-info-card.connected {
+            border-left: 5px solid #28a745;
+        }
+
+        .connection-info-card.disconnected {
+            border-left: 5px solid #dc3545;
+        }
+
+    .connection-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 15px;
+        border-bottom: 1px solid #eee;
+    }
+
+        .connection-header h4 {
+            margin: 0;
+            color: #333;
+            font-size: 16px;
+        }
+
+    .btn-close {
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        color: #999;
+    }
+
+        .btn-close:hover {
+            color: #333;
+        }
+
+    .connection-details {
+        padding: 15px;
+        max-height: 300px;
+        overflow-y: auto;
+    }
+
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 14px;
+    }
+
+        .info-row .label {
+            font-weight: bold;
+            color: #666;
+            flex: 0 0 40%;
+        }
+
+        .info-row .value {
+            color: #333;
+            flex: 1;
+            text-align: right;
+            word-break: break-all;
+        }
+
+    .status-connected {
+        color: #28a745 !important;
+        font-weight: bold;
+    }
+
+    .status-disconnected {
+        color: #dc3545 !important;
+        font-weight: bold;
+    }
+
+    .error-info {
+        background: #f8d7da;
+        color: #721c24;
+        padding: 10px;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-size: 12px;
+    }
+
+    .checking-connection {
+        text-align: center;
+        padding: 20px;
+        color: #666;
+    }
+
+    .spinner {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #3498db;
+        border-radius: 50%;
+        animation: connectionSpin 1s linear infinite;
+        margin-right: 10px;
+    }
+
+    .connection-actions {
+        padding: 15px;
+        border-top: 1px solid #eee;
+        display: flex;
+        gap: 10px;
+    }
+
+        .connection-actions .btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        }
+
+    .btn-primary {
+        background-color: #007bff;
+        color: white;
+    }
+
+        .btn-primary:hover {
+            background-color: #0056b3;
+        }
+
+        .btn-primary:disabled {
+            background-color: #6c757d;
+        }
+
+    .btn-secondary {
+        background-color: #6c757d;
+        color: white;
+    }
+
+        .btn-secondary:hover {
+            background-color: #545b62;
+        }
+
+        .btn-secondary:disabled {
+            background-color: #adb5bd;
+        }
+</style>
+
+@code {
+    private ServerConnectionInfo? connectionInfo;
+    private bool showConnectionInfo = false;
+    private bool isChecking = false;
+    private bool isRefreshing = false;
+    private System.Timers.Timer? statusTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Verificar conexión inicial
+        await CheckConnection();
+
+        // Configurar timer para verificaciones periódicas (cada 30 segundos)
+        statusTimer = new System.Timers.Timer(30000);
+        statusTimer.Elapsed += async (sender, e) =>
+        {
+            if (!isChecking && !isRefreshing)
+            {
+                await InvokeAsync(async () => await CheckConnection());
+            }
+        };
+        statusTimer.Start();
+    }
+
+    private async Task CheckConnection()
+    {
+        if (isChecking) return;
+
+        isChecking = true;
+        StateHasChanged();
+
+        try
+        {
+            connectionInfo = await ApiService.GetConnectionInfoAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error checking connection: {ex.Message}");
+            connectionInfo = new ServerConnectionInfo
+                {
+                    LastError = ex.Message,
+                    TestedAt = DateTime.Now
+                };
+        }
+        finally
+        {
+            isChecking = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshConnection()
+    {
+        if (isRefreshing) return;
+
+        isRefreshing = true;
+        StateHasChanged();
+
+        try
+        {
+            var success = await ApiService.RefreshServerConnectionAsync();
+            if (success)
+            {
+                await CheckConnection();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error refreshing connection: {ex.Message}");
+        }
+        finally
+        {
+            isRefreshing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleConnectionInfo()
+    {
+        showConnectionInfo = !showConnectionInfo;
+
+        if (showConnectionInfo && connectionInfo == null)
+        {
+            _ = Task.Run(async () => await CheckConnection());
+        }
+    }
+
+    private void HideConnectionInfo()
+    {
+        showConnectionInfo = false;
+    }
+
+    private string GetConnectionIcon()
+    {
+        if (isChecking || isRefreshing)
+            return "🔄";
+
+        if (connectionInfo?.CanReachServer == true)
+            return "📶";
+
+        return "📵";
+    }
+
+    private string GetToggleButtonClass()
+    {
+        if (isChecking || isRefreshing)
+            return "checking";
+
+        if (connectionInfo?.CanReachServer == true)
+            return "connected";
+
+        return "disconnected";
+    }
+
+    private string GetConnectionStatusClass()
+    {
+        if (connectionInfo?.CanReachServer == true)
+            return "connected";
+
+        return "disconnected";
+    }
+
+    public void Dispose()
+    {
+        statusTimer?.Stop();
+        statusTimer?.Dispose();
+    }
+}

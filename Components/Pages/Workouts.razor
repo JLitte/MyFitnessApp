@@ -1,0 +1,435 @@
+﻿@page "/workouts"
+@using Fitness.Api.Models
+@using MyFitnessApp.Services
+@using MyFitnessApp.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+
+<div class="workouts-container">
+    @if (!AuthService.IsAuthenticated)
+    {
+        <div class="auth-required-card">
+            <div class="auth-icon">🔐</div>
+            <h2>Requiere autenticación</h2>
+            <p>Debes iniciar sesión para ver tus Workouts.</p>
+
+            <div class="auth-buttons">
+                <button class="btn btn-primary" @onclick="GoToLogin">
+                    🔑 Login
+                </button>
+                <button class="btn btn-secondary" @onclick="GoToRegister">
+                    📝 Crear cuenta
+                </button>
+            </div>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <div class="loading-card">
+            <div class="loading-spinner"></div>
+            <h2>Cargando tus Workouts...</h2>
+            <p>Por favor, espere mientras cargamos sus datos.</p>
+        </div>
+    }
+    else if (hasConnectionError)
+    {
+        <div class="error-card">
+            <div class="error-icon">⚠️</div>
+            <h2>Problema al conectarse</h2>
+            <p>@errorMessage</p>
+
+            <div class="error-actions">
+                <button class="btn btn-primary" @onclick="RetryLoadWorkouts">
+                    🔄 Intente de nuevo
+                </button>
+                <button class="btn btn-secondary" @onclick="GoToOfflineMode">
+                    📱 Offline
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="workouts-content">
+            <div class="workouts-header">
+                <h1>Mis Workouts</h1>
+                <button class="btn btn-success" @onclick="ShowAddWorkoutForm">
+                    ➕ Agregar Workout
+                </button>
+            </div>
+
+            @if (showWorkoutForm)
+            {
+                <div class="workout-form-card">
+                    <h3>@(isEditing ? "Editar Workout" : "Agregar Workout")</h3>
+
+                    <form @onsubmit="SaveWorkout" @onsubmit:preventDefault="true">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="exerciseType">Exercise Type</label>
+                                <select id="exerciseType" value="@workoutForm.ExerciseType" @onchange="OnExerciseTypeChanged" class="form-control">
+                                    <option value="">Tipo de ejercicio</option>
+                                    <option value="Cardio">Cardio</option>
+                                    <option value="Weight Training">Weight Training</option>
+                                    <option value="Yoga">Yoga</option>
+                                    <option value="Running">Running</option>
+                                    <option value="Swimming">Swimming</option>
+                                    <option value="Cycling">Cycling</option>
+                                    <option value="CrossFit">CrossFit</option>
+                                    <option value="Pilates">Pilates</option>
+                                    <option value="Stretching">Stretching</option>
+                                    <option value="Other">Otro</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="duration">Duración (minutos)</label>
+                                <input id="duration" type="number" value="@workoutForm.DurationMinutes" @onchange="OnDurationChanged" class="form-control" min="1" max="600" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="workoutDate">Fecha</label>
+                            <input id="workoutDate" type="date" value="@workoutDateString" @onchange="OnDateChanged" class="form-control" />
+                        </div>
+
+                        <div class="form-group">
+                            <label for="workoutTime">Tiempo</label>
+                            <input id="workoutTime" type="time" value="@workoutTimeString" @onchange="OnTimeChanged" class="form-control" />
+                        </div>
+
+                        <div class="form-group">
+                            <label for="notes">Notas (Opcional)</label>
+                            <textarea id="notes" value="@workoutForm.Notes" @onchange="OnNotesChanged" class="form-control" rows="3" placeholder="Agrega notas sobre tu entrenamiento..."></textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-success" disabled="@isSavingWorkout">
+                                @if (isSavingWorkout)
+                                {
+                                    <span>💾 Guardando...</span>
+                                }
+                                else
+                                {
+                                    <span>@(isEditing ? "💾 Actualizando Workout" : "➕ Agregar Workout")</span>
+                                }
+                            </button>
+                            <button type="button" class="btn btn-secondary" @onclick="CancelWorkoutForm">
+                                ❌ Cancelar
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            }
+
+            @if (workouts == null || workouts.Count == 0)
+            {
+                <div class="empty-state">
+                    <div class="empty-icon">💪</div>
+                    <h3>Aún no tienes registros!</h3>
+                    <p>Comienza a registrar tus entrenamientos ahora!.</p>
+                    <button class="btn btn-primary" @onclick="ShowAddWorkoutForm">
+                        🏃‍♂️ Registrar primer Workout
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="workouts-list">
+                    @foreach (var workout in workouts.OrderByDescending(w => w.Date))
+                    {
+                        <div class="workout-card">
+                            <div class="workout-header">
+                                <div>
+                                    <h4>@workout.ExerciseType</h4>
+                                    <span class="workout-date">@workout.Date.ToString("MMM dd, yyyy 'at' HH:mm")</span>
+                                </div>
+                                <div class="workout-actions">
+                                    <button class="btn btn-sm btn-outline" @onclick="() => EditWorkout(workout)" title="Edit">
+                                        ✏️
+                                    </button>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteWorkout(workout)" title="Delete">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="workout-details">
+                                <span class="duration">⏱️ @workout.DurationMinutes min</span>
+                                @if (!string.IsNullOrEmpty(workout.Notes))
+                                {
+                                    <p class="notes">📝 @workout.Notes</p>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert @(isSuccess ? "alert-success" : "alert-danger")">
+                    @message
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Workout> workouts = new();
+    private bool isLoading = false;
+    private bool hasConnectionError = false;
+    private string errorMessage = "";
+
+    private bool showWorkoutForm = false;
+    private bool isEditing = false;
+    private bool isSavingWorkout = false;
+    private CreateWorkoutRequest workoutForm = new();
+    private Workout? editingWorkout = null;
+
+    private string workoutDateString = DateTime.Now.ToString("yyyy-MM-dd");
+    private string workoutTimeString = DateTime.Now.ToString("HH:mm");
+
+    private string message = "";
+    private bool isSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.InitializeAsync();
+
+        if (!AuthService.IsAuthenticated)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        await LoadWorkouts();
+    }
+
+    // Event handlers for form inputs
+    private void OnExerciseTypeChanged(ChangeEventArgs e)
+    {
+        workoutForm.ExerciseType = e.Value?.ToString() ?? "";
+    }
+
+    private void OnDurationChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int duration))
+        {
+            workoutForm.DurationMinutes = duration;
+        }
+    }
+
+    private void OnDateChanged(ChangeEventArgs e)
+    {
+        workoutDateString = e.Value?.ToString() ?? DateTime.Now.ToString("yyyy-MM-dd");
+    }
+
+    private void OnTimeChanged(ChangeEventArgs e)
+    {
+        workoutTimeString = e.Value?.ToString() ?? DateTime.Now.ToString("HH:mm");
+    }
+
+    private void OnNotesChanged(ChangeEventArgs e)
+    {
+        workoutForm.Notes = e.Value?.ToString();
+    }
+
+    private async Task LoadWorkouts()
+    {
+        try
+        {
+            isLoading = true;
+            hasConnectionError = false;
+            message = "";
+            StateHasChanged();
+
+            workouts = await ApiService.GetWorkoutsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            hasConnectionError = true;
+            errorMessage = "No fue posible conectar al servidor. Por favor, revise su conexión a red e intente nuevamente.";
+            System.Diagnostics.Debug.WriteLine($"Error de conexión: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            hasConnectionError = true;
+            errorMessage = "Ocurrió un error inesperado. Por favor, intente nuevamente.";
+            System.Diagnostics.Debug.WriteLine($"Error general: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ShowAddWorkoutForm()
+    {
+        workoutForm = new CreateWorkoutRequest
+            {
+                Date = DateTime.Now
+            };
+
+        workoutDateString = DateTime.Now.ToString("yyyy-MM-dd");
+        workoutTimeString = DateTime.Now.ToString("HH:mm");
+
+        isEditing = false;
+        editingWorkout = null;
+        showWorkoutForm = true;
+        message = "";
+    }
+
+    private void EditWorkout(Workout workout)
+    {
+        workoutForm = new CreateWorkoutRequest
+            {
+                ExerciseType = workout.ExerciseType,
+                DurationMinutes = workout.DurationMinutes,
+                Notes = workout.Notes,
+                Date = workout.Date
+            };
+
+        workoutDateString = workout.Date.ToString("yyyy-MM-dd");
+        workoutTimeString = workout.Date.ToString("HH:mm");
+
+        isEditing = true;
+        editingWorkout = workout;
+        showWorkoutForm = true;
+        message = "";
+    }
+
+    private void CancelWorkoutForm()
+    {
+        showWorkoutForm = false;
+        isEditing = false;
+        editingWorkout = null;
+        workoutForm = new();
+        message = "";
+    }
+
+    private async Task SaveWorkout()
+    {
+        try
+        {
+            isSavingWorkout = true;
+            message = "";
+            StateHasChanged();
+
+            if (string.IsNullOrWhiteSpace(workoutForm.ExerciseType))
+            {
+                isSuccess = false;
+                message = "Seleccione el tipo de ejercicio.";
+                return;
+            }
+
+            if (workoutForm.DurationMinutes <= 0)
+            {
+                isSuccess = false;
+                message = "La duración debe ser mayor a 0 minutos.";
+                return;
+            }
+
+            if (DateTime.TryParse($"{workoutDateString} {workoutTimeString}", out DateTime combinedDateTime))
+            {
+                workoutForm.Date = combinedDateTime;
+            }
+            else
+            {
+                isSuccess = false;
+                message = "Ingrese un valor correcto de fecha y tiempo.";
+                return;
+            }
+
+            Workout? result = null;
+
+            if (isEditing && editingWorkout != null)
+            {
+                var updateRequest = new UpdateWorkoutRequest
+                    {
+                        Date = workoutForm.Date,
+                        ExerciseType = workoutForm.ExerciseType,
+                        DurationMinutes = workoutForm.DurationMinutes,
+                        Notes = workoutForm.Notes ?? ""
+                    };
+
+                result = await ApiService.UpdateWorkoutAsync(editingWorkout.Id, updateRequest);
+            }
+            else
+            {
+                result = await ApiService.CreateWorkoutAsync(workoutForm);
+            }
+
+            if (result != null)
+            {
+                isSuccess = true;
+                message = isEditing ? "Workout actualizado correctamente!" : "Workout agregado correctamente!";
+                showWorkoutForm = false;
+                await LoadWorkouts();
+            }
+            else
+            {
+                isSuccess = false;
+                message = $"Falló al {(isEditing ? "actualizar" : "crear")} workout. Por favor, intente de nuevo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            isSuccess = false;
+            message = $"Ocurrió un error inesperado mientras {(isEditing ? "actualizaba" : "se guardaba")} el workout.";
+            System.Diagnostics.Debug.WriteLine($"Error al guardar: {ex.Message}");
+        }
+        finally
+        {
+            isSavingWorkout = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteWorkout(Workout workout)
+    {
+        if (!await ConfirmDelete(workout))
+            return;
+
+        try
+        {
+            var success = await ApiService.DeleteWorkoutAsync(workout.Id);
+
+            if (success)
+            {
+                isSuccess = true;
+                message = "Workout eliminado correctamente!";
+                await LoadWorkouts();
+            }
+            else
+            {
+                isSuccess = false;
+                message = "Falló al eliminar workout. Por favor, intente de nuevo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            isSuccess = false;
+            message = "Ocurrió un error inesperado mientras se eliminaba el workout.";
+            System.Diagnostics.Debug.WriteLine($"Error al eliminar workout: {ex.Message}");
+        }
+    }
+
+    private async Task<bool> ConfirmDelete(Workout workout)
+    {
+        return await Task.FromResult(true);
+    }
+
+    private async Task RetryLoadWorkouts() => await LoadWorkouts();
+
+    private void GoToLogin() => NavManager.NavigateTo("/login");
+
+    private void GoToRegister() => NavManager.NavigateTo("/register");
+
+    private void GoToOfflineMode()
+    {
+        errorMessage = "Offline no implementado aún.";
+        System.Diagnostics.Debug.WriteLine("Offline requerido");
+    }
+}

@@ -1,0 +1,177 @@
+﻿@page "/register"
+@using MyFitnessApp.Services
+@using MyFitnessApp.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+
+<div class="register-container">
+    <div class="register-card">
+        @if (AuthService.IsAuthenticated)
+        {
+            <!-- Usuario ya autenticado -->
+            <div class="already-logged-in">
+                <div class="success-icon">✅</div>
+                <h2>Ya posee una cuenta</h2>
+                <p>Se encuentra la sesión abierta</p>
+                <div class="logged-in-actions">
+                    <button class="btn btn-primary" @onclick="GoToWorkouts">
+                        💪 Ir a Workouts
+                    </button>
+                    <button class="btn btn-secondary" @onclick="HandleLogout">
+                        🚪 Cambiar cuenta
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Formulario de registro normal -->
+            <h1>Crear cuenta</h1>
+            <p class="register-subtitle">Ingresa a MyFitnessApp y comienza hoy!</p>
+
+            <EditForm Model="registerModel" OnValidSubmit="HandleRegister">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="firstName">Nombres:</label>
+                        <InputText id="firstName" placeholder="Ingresar nombres" @bind-Value="registerModel.FirstName" class="form-control" />
+                    </div>
+                    <div class="form-group">
+                        <label for="lastName">Apellido:</label>
+                        <InputText id="lastName" placeholder="Ingresar apellido" @bind-Value="registerModel.LastName" class="form-control" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="username">Usuario:</label>
+                    <InputText id="username" placeholder="Elegir nombre de usuario" @bind-Value="registerModel.UserName" class="form-control" />
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email:</label>
+                    <InputText id="email" placeholder="Ingresar email" @bind-Value="registerModel.Email" class="form-control" type="email" />
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Contraseña:</label>
+                    <InputText id="password" placeholder="Crear contraseña segura" @bind-Value="registerModel.Password" type="password" class="form-control" />
+                </div>
+
+                <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span>🔄 Creando cuenta...</span>
+                    }
+                    else
+                    {
+                        <span>📝 Crear cuenta</span>
+                    }
+                </button>
+            </EditForm>
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert @(isSuccess ? "alert-success" : "alert-danger")">
+                    @message
+                </div>
+            }
+
+            <div class="login-link">
+                <p>¿Ya tiene una cuenta?</p>
+                <NavLink href="login" class="login-btn">🔑 Iniciar sesión</NavLink>
+            </div>
+        }
+    </div>
+</div>
+
+
+@code {
+    private RegisterRequest registerModel = new();
+    private string message = "";
+    private bool isLoading = false;
+    private bool isSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.InitializeAsync();
+        StateHasChanged();
+    }
+
+    private async Task HandleRegister()
+    {
+        try
+        {
+            isLoading = true;
+            isSuccess = false;
+            message = "";
+            StateHasChanged();
+
+            // Basic validation
+            if (string.IsNullOrWhiteSpace(registerModel.FirstName) ||
+                string.IsNullOrWhiteSpace(registerModel.LastName) ||
+                string.IsNullOrWhiteSpace(registerModel.UserName) ||
+                string.IsNullOrWhiteSpace(registerModel.Email) ||
+                string.IsNullOrWhiteSpace(registerModel.Password))
+            {
+                message = "Por favor, rellene todos los campos.";
+                return;
+            }
+
+            // Email validation
+            if (!registerModel.Email.Contains("@"))
+            {
+                message = "Por favor, ingrese un email válido.";
+                return;
+            }
+
+            // Password validation
+            if (registerModel.Password.Length < 6)
+            {
+                message = "La contraseña debe poseer al menos 6 caracteres.";
+                return;
+            }
+
+            // Attempt registration
+            var success = await ApiService.RegisterAsync(registerModel);
+
+            if (success)
+            {
+                isSuccess = true;
+                message = "Cuenta creada con exito! Redirigiendo al login...";
+
+                // Wait a moment then redirect
+                await Task.Delay(2000);
+                NavManager.NavigateTo("/confirm-email");
+
+            }
+            else
+            {
+                message = "Falló el registro de cuenta. El email o el usuario ya está en uso.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            message = "No fue posible conectar al servidor. Por favor, revise su conexión a red e intente nuevamente.";
+        }
+        catch (Exception ex)
+        {
+            message = $"Ocurrió un error inesperado: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await AuthService.LogoutAsync();
+        StateHasChanged();
+    }
+
+    private void GoToWorkouts()
+    {
+        NavManager.NavigateTo("/workouts");
+    }
+}

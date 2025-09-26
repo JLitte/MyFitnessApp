@@ -1,0 +1,101 @@
+﻿@page "/"
+@using MyFitnessApp.Services
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+
+<div class="home-container">
+    <div class="hero-section">
+        <div class="hero-content">
+            <h1>Bienvenido a MyFitnessApp</h1>
+            <p class="hero-subtitle">Registrá tus entrenamientos, configura tu perfil y completa tus objetivos!</p>
+
+            @if (!AuthService.IsAuthenticated)
+            {
+                    <div class="hero-actions">
+                        <button class="btn btn-primary" @onclick="GoToRegister">
+                            🚀 Comienza ahora
+                        </button>
+                        <button class="btn btn-secondary" @onclick="GoToLogin">
+                            🔑 Login
+                        </button>
+                    </div>
+            }
+            else
+            {
+                    <div class="hero-actions">
+                        <button class="btn btn-primary" @onclick="GoToWorkouts">
+                            💪 Ver mis Workouts
+                        </button>
+                        <button class="btn btn-secondary" @onclick="GoToProfile">
+                            👤 Mi Perfil
+                        </button>
+                    </div>
+            }
+        </div>
+        <div class="hero-image">
+            <div class="fitness-icon">🏋️‍♂️</div>
+        </div>
+    </div>
+
+    <div class="features-section">
+        <h2>¿Por que elegir MyFitnessApp?</h2>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <h3>Registra tu progreso</h3>
+                <p>Monitorea tus progresos entrenando y mira como evolucionan en el tiempo</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🎯</div>
+                <h3>Set Goals</h3>
+                <p>Define tus objetivos y te mantiene enfocado registrando tus avances.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">📱</div>
+                <h3>¡Facil de usar!</h3>
+                <p>Simple, con una interfaz intuitiva para todos tus dispositivos.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Seguridad & Privacidad</h3>
+                <p>Tus registros de entrenamientos están seguros en esta aplicación.</p>
+            </div>
+        </div>
+    </div>
+
+    @if (!AuthService.IsAuthenticated)
+    {
+            <div class="cta-section">
+                <h2>Ready to Start Your Fitness Journey?</h2>
+                <p>Unete y transforma tus entrenamientos con MyFitnessApp.</p>
+                <div class="cta-actions">
+                    <button class="btn btn-primary btn-large" @onclick="GoToRegister">
+                        📝 Crear cuenta gratis
+                    </button>
+                </div>
+            </div>
+    }
+</div>
+
+@code {
+    // No necesitamos llamar InitializeAsync aquí - el Layout ya lo maneja
+    private void GoToLogin()
+    {
+        NavManager.NavigateTo("/login");
+    }
+
+    private void GoToRegister()
+    {
+        NavManager.NavigateTo("/register");
+    }
+
+    private void GoToWorkouts()
+    {
+        NavManager.NavigateTo("/workouts");
+    }
+
+    private void GoToProfile()
+    {
+        NavManager.NavigateTo("/profile");
+    }
+}

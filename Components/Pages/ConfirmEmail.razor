@@ -1,0 +1,73 @@
+﻿@page "/confirm-email"
+@using MyFitnessApp.Models
+@using MyFitnessApp.Services
+@inject ApiService ApiService
+@inject NavigationManager NavManager
+
+<h3>Confirmación de Email</h3>
+
+@if (isLoading)
+{
+    <p>Confirmando tu email...</p>
+}
+else if (isSuccess)
+{
+    <p>Email confirmado ✅</p>
+}
+else
+{
+    <div>
+        <p>@message</p>
+        <input placeholder="UserId" @bind="userId" />
+        <input placeholder="Código" @bind="code" />
+        <button @onclick="OnConfirmEmail">Confirmar</button>
+    </div>
+}
+
+@code {
+    private string userId = "";
+    private string code = "";
+    private bool isLoading = false;
+    private bool isSuccess = false;
+    private string message = "";
+
+    private async Task OnConfirmEmail()
+    {
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(code))
+        {
+            message = "Completa ambos campos";
+            return;
+        }
+
+        isLoading = true;
+        message = "";
+
+        try
+        {
+            var dto = new ConfirmEmailDto { UserId = userId, Code = code };
+            var response = await ApiService.ConfirmEmailAsync(dto);
+
+            if (response)
+            {
+                isSuccess = true;
+                message = "Email confirmado correctamente ✅";
+
+                // Redirigir automáticamente al Login después de 2 segundos
+                await Task.Delay(2000);
+                NavManager.NavigateTo("/login");
+            }
+            else
+            {
+                message = "Código inválido o expirado";
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

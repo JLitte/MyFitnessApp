@@ -1,0 +1,104 @@
+﻿@inherits LayoutComponentBase
+@using MyFitnessApp.Services
+@inject AuthService AuthService
+@inject NavigationManager NavManager
+@implements IDisposable
+@using MyFitnessApp.Components
+
+<div class="main-container">
+    <!-- Top Navbar (Mobile) -->
+    <header class="top-navbar">
+        <div class="brand">MyFitnessApp</div>
+        <div class="user-info">
+            @if (AuthService.IsAuthenticated)
+            {
+                <span class="user-greeting">👋 Hola!</span>
+                <button class="logout-btn" @onclick="HandleLogout">Logout</button>
+            }
+        </div>
+        <button class="menu-toggle" @onclick="ToggleMenu">&#9776;</button>
+    </header>
+
+    <!-- Sidebar / Navigation -->
+    <nav class="@NavMenuCssClass" @onclick="CloseMenu">
+        <!-- Always visible links -->
+        <NavLink class="nav-link" href="" Match="NavLinkMatch.All">🏠 Home</NavLink>
+
+        @if (!AuthService.IsAuthenticated)
+        {
+            <!-- Links for non-authenticated users -->
+            <NavLink class="nav-link" href="login">🔑 Login</NavLink>
+            <NavLink class="nav-link" href="register">📝 Registro</NavLink>
+            <NavLink class="nav-link" href="confirm-email">✉️ Confirmar email</NavLink>
+        }
+        else
+        {
+            <!-- Links for authenticated users -->
+            <NavLink class="nav-link" href="workouts">💪 Workouts</NavLink>
+            <NavLink class="nav-link" href="profile">👤 Perfil</NavLink>
+            <button class="nav-link logout-link" @onclick="HandleLogout">🚪 Logout</button>
+        }
+
+        <!-- Divider and app info -->
+        <div class="nav-divider"></div>
+        <div class="nav-footer">
+            <small>MyFitnessApp v1.0</small>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main>
+        @Body
+    </main>
+    <!-- Componente de estado de conexión -->
+<ConnectionStatus />
+</div>
+
+@code {
+    private bool menuOpen = false;
+    private bool isInitialized = false;
+    private string NavMenuCssClass => menuOpen ? "sidebar open" : "sidebar";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 🔥 Suscribirse al evento ANTES de inicializar
+        AuthService.AuthStateChanged += OnAuthStateChanged;
+
+        // 🔥 CAMBIO IMPORTANTE: Solo inicializar una vez y no interferir después
+        if (!isInitialized)
+        {
+            await AuthService.InitializeAsync();
+            isInitialized = true;
+        }
+
+        NavManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnAuthStateChanged()
+    {
+        InvokeAsync(StateHasChanged); // 🔔 refrescar menú cuando cambia login/logout
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        CloseMenu();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleMenu() => menuOpen = !menuOpen;
+
+    private void CloseMenu() => menuOpen = false;
+
+    private async Task HandleLogout()
+    {
+        await AuthService.LogoutAsync();
+        CloseMenu();
+        NavManager.NavigateTo("/", forceLoad: true); // 👈 vuelve al home y refresca todo
+    }
+
+    public void Dispose()
+    {
+        AuthService.AuthStateChanged -= OnAuthStateChanged;
+        NavManager.LocationChanged -= OnLocationChanged;
+    }
+}

@@ -1,0 +1,40 @@
+# --- Visual Studio / .NET ---
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# --- IDEs ---
+.idea/
+.vscode/
+
+# --- NuGet ---
+packages/
+*.nupkg
+project.lock.json
+project.fragment.lock.json
+
+# --- Publicación y secretos ---
+Properties/PublishProfiles/
+*.pubxml.user
+secrets.json
+appsettings.*.Development.json
+
+# --- Archivos de sistema ---
+Thumbs.db
+.DS_Store
+
+# --- Logs y tests ---
+*.log
+TestResults/
+
+# --- Archivos generados por MAUI ---
+platforms/
+*.apk
+*.aab
+
+# --- Archivos de configuración local ---
+launchSettings.json
